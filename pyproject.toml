@@ -1,0 +1,67 @@
+[build-system]
+requires = ["setuptools>=77.0.3"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "nakhashi"
+version = "0.1.0"
+description = "Audio data processing library for TTS, STT, STS, and Text-to-Music pipelines."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.10"
+authors = [
+    { name = "Kshitij Nakhashi" },
+    { name = "Manmay Nakhashi" },
+]
+keywords = [
+    "audio",
+    "tts",
+    "stt",
+    "sts",
+    "text-to-music",
+    "vad",
+    "chunking",
+    "audio-processing",
+    "dataset",
+]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "Intended Audience :: Science/Research",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Multimedia :: Sound/Audio",
+    "Topic :: Multimedia :: Sound/Audio :: Analysis",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+]
+dependencies = [
+    "numpy>=1.24",
+    "soundfile>=0.12",
+]
+
+[project.urls]
+Homepage = "https://github.com/Kshitijnakhashi/nakhashi"
+Repository = "https://github.com/Kshitijnakhashi/nakhashi"
+Issues = "https://github.com/Kshitijnakhashi/nakhashi/issues"
+
+[project.optional-dependencies]
+all-formats = [
+    "av>=12.0",
+]
+dev = [
+    "pytest>=8.0",
+]
+
+[project.scripts]
+nakhashi = "nakhashi.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
