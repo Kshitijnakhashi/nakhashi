@@ -170,6 +170,7 @@ def test_cli_help_all_commands(capsys) -> None:
     for argv in [
         ["--help"],
         ["chunker", "--help"],
+        ["enhance-speech", "--help"],
         ["Name_UUID", "--help"],
         ["AudioAudit", "--help"],
         ["musicdetector", "--help"],

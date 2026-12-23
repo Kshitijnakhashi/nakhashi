@@ -11,6 +11,7 @@ from typing import Literal
 
 import numpy as np
 
+from nakhashi.enhance import enhance_speech
 from nakhashi.io import (
     AudioData,
     PathLike,
@@ -51,6 +52,8 @@ class ChunkResult:
     pad_after_us: float
     label: str | None = None
     path: Path | None = None
+    source: str | None = None
+    source_id: str | None = None
 
     def to_dict(self) -> dict[str, object]:
         return {
@@ -68,7 +71,9 @@ class ChunkResult:
             "pad_before_us": round(self.pad_before_us, 3),
             "pad_after_us": round(self.pad_after_us, 3),
             "label": self.label,
-            "path": str(self.path) if self.path is not None else None,
+            "path": str(self.path.resolve()) if self.path is not None else None,
+            "source": self.source,
+            "source_id": self.source_id,
         }
 
 
@@ -445,9 +450,13 @@ def chunker(
     silence_db: float = -40.0,
     min_silence: TimeValue = 0.4,
     frame_ms: float = 20.0,
+    enhance: bool = False,
+    enhance_strength: float = 0.6,
+    enhance_output: bool = False,
     drop_short: bool = False,
     output_format: str | None = None,
     prefix: str | None = None,
+    source_id: str | None = None,
     manifest: bool = True,
     dry_run: bool = False,
 ) -> list[ChunkResult]:
@@ -497,12 +506,23 @@ def chunker(
         Minimum silence duration to treat as a pause split candidate.
     frame_ms : float, default 20.0
         Frame hop size in milliseconds for RMS energy analysis.
+    enhance : bool, default False
+        Reduce noise before silence detection using native NumPy spectral gating.
+        Chunk boundaries use enhanced audio; exported samples use the original audio.
+    enhance_strength : float, default 0.6
+        Noise suppression strength from 0 to 1 when ``enhance=True``.
+    enhance_output : bool, default False
+        Export enhanced samples as well. Requires ``enhance=True``. Enhancement
+        preserves frame count, sample rate, channels, and sample alignment.
     drop_short : bool, default False
         Drop chunks shorter than `min_duration` if they cannot be merged or rebalanced.
     output_format : str | None, default None
         Output file format ("wav", "flac", "ogg", "mp3"). Defaults to preserving the input format.
     prefix : str | None, default None
         Filename prefix for written chunks. Defaults to the input file's stem (or "chunk").
+    source_id : str | None, default None
+        Original track/group identity for dataset splitting. Defaults to the
+        resolved input file path. Supply this for in-memory audio or variants.
     manifest : bool, default True
         Write a `manifest.json` file in `output_dir` describing every chunk.
     dry_run : bool, default False
@@ -527,6 +547,8 @@ def chunker(
         raise ValueError(f"frame_ms must be > 0, got {frame_ms}")
     if fade_us < 0:
         raise ValueError(f"fade_us cannot be negative, got {fade_us}")
+    if enhance_output and not enhance:
+        raise ValueError("enhance_output=True requires enhance=True.")
 
     eff_pad_before_us = float(pad_before_us) if pad_before_us is not None else parse_duration(pad_before) * 1_000_000.0
     eff_pad_after_us = float(pad_after_us) if pad_after_us is not None else parse_duration(pad_after) * 1_000_000.0
@@ -545,6 +567,14 @@ def chunker(
     total_samples = data.num_frames
     if total_samples == 0:
         return []
+
+    analysis_samples = data.samples
+    export_samples = data.samples
+    if enhance:
+        enhanced = enhance_speech(data, strength=enhance_strength)
+        analysis_samples = enhanced.samples
+        if enhance_output:
+            export_samples = enhanced.samples
 
     # Determine active mode
     resolved_mode: ChunkMode
@@ -586,7 +616,7 @@ def chunker(
         planned = [(s, e, None) for s, e in raw_chunks]
     elif resolved_mode in ("auto", "silence"):
         raw_chunks = _plan_silence_chunks(
-            data.samples, sr, min_sec, max_sec, target_sec, silence_db, min_sil_sec, frame_ms, drop_short
+            analysis_samples, sr, min_sec, max_sec, target_sec, silence_db, min_sil_sec, frame_ms, drop_short
         )
         if not raw_chunks and resolved_mode == "auto":
             raw_chunks = _plan_fixed_chunks(total_samples, sr, min_sec, max_sec, target_sec, overlap_sec, drop_short)
@@ -628,7 +658,7 @@ def chunker(
     for idx, (seg_s, seg_e, label) in enumerate(planned):
         prev_end, next_start = neighbor_bounds[idx]
         clip, ctx_s, ctx_e, act_before, act_after = _extract_padded_clip(
-            data.samples,
+            export_samples,
             seg_s,
             seg_e,
             prev_end,
@@ -664,17 +694,25 @@ def chunker(
                 pad_after_us=act_after * 1_000_000.0 / sr,
                 label=label,
                 path=out_path,
+                source=str(source_path.resolve()) if source_path is not None else None,
+                source_id=source_id or (str(source_path.resolve()) if source_path is not None else None),
             )
         )
 
     if manifest and not dry_run and out_dir is not None:
         manifest_payload = {
-            "source": str(source_path) if source_path is not None else None,
+            "source": str(source_path.resolve()) if source_path is not None else None,
+            "source_id": source_id or (str(source_path.resolve()) if source_path is not None else None),
             "mode": resolved_mode,
             "sample_rate": sr,
             "channels": data.channels,
             "total_duration_sec": round(total_samples / sr, 6),
             "num_chunks": len(results),
+            "enhancement": {
+                "enabled": enhance,
+                "strength": enhance_strength if enhance else None,
+                "export_enhanced": enhance_output,
+            },
             "chunks": [r.to_dict() for r in results],
         }
         (out_dir / "manifest.json").write_text(

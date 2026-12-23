@@ -4,11 +4,11 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "nakhashi"
-version = "0.1.0"
-description = "Audio data processing library for TTS, STT, STS, and Text-to-Music pipelines."
+version = "0.2.0"
+description = "Prepare speech and music datasets with audio chunking, quality checks, duplicate detection, and review reports."
 readme = "README.md"
 license = "MIT"
-license-files = ["LICENSE"]
+license-files = ["LICENSE", "THIRD_PARTY_NOTICES.md"]
 requires-python = ">=3.10"
 authors = [
     { name = "Kshitij Nakhashi" },
@@ -50,6 +50,9 @@ Repository = "https://github.com/Kshitijnakhashi/nakhashi"
 Issues = "https://github.com/Kshitijnakhashi/nakhashi/issues"
 
 [project.optional-dependencies]
+pitch = [
+    "librosa>=0.11,<0.12",
+]
 all-formats = [
     "av>=12.0",
 ]

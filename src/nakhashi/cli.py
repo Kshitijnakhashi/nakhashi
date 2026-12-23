@@ -10,7 +10,11 @@ from typing import Sequence
 
 from nakhashi import __version__
 from nakhashi.audit import AudioAudit, AuditResult
+from nakhashi.audio_features_cli import add_audio_feature_commands, run_audio_feature_command
+from nakhashi.batch_cli import add_batch_commands, run_batch_command
 from nakhashi.chunker import ChunkResult, chunker
+from nakhashi.dataset_cli import add_dataset_commands, run_dataset_command
+from nakhashi.enhance import enhance_speech
 from nakhashi.music import MusicDetectionResult, musicdetector
 from nakhashi.naming import Name_UUID, RenameResult
 from nakhashi.stats import DataStats
@@ -154,6 +158,18 @@ def build_parser() -> argparse.ArgumentParser:
         help="RMS analysis frame hop in milliseconds (default: 20.0)",
     )
     p_chunk.add_argument(
+        "--enhance", action="store_true",
+        help="Reduce noise before boundary detection using native spectral gating",
+    )
+    p_chunk.add_argument(
+        "--enhance-strength", type=float, default=0.6,
+        help="Noise suppression strength from 0 to 1 (default: 0.6)",
+    )
+    p_chunk.add_argument(
+        "--enhance-output", action="store_true",
+        help="Also export enhanced samples; requires --enhance",
+    )
+    p_chunk.add_argument(
         "--drop-short", action="store_true",
         help="Drop trailing/isolated chunks shorter than --min if they cannot be merged",
     )
@@ -163,9 +179,20 @@ def build_parser() -> argparse.ArgumentParser:
         help="Output audio format (wav, flac, ogg, mp3). Defaults to preserving source format",
     )
     p_chunk.add_argument("--prefix", default=None, help="Output filename prefix")
+    p_chunk.add_argument("--source-id", default=None, help="Original track/group identity for dataset splitting")
     p_chunk.add_argument("--no-manifest", action="store_true", help="Do not write manifest.json")
     p_chunk.add_argument("--dry-run", action="store_true", help="Plan chunks without writing audio files")
     p_chunk.add_argument("--json", dest="as_json", action="store_true", help="Print chunk metadata as JSON")
+
+    # ---------------------------------------------------------- enhance-speech
+    p_enhance = subparsers.add_parser(
+        "enhance-speech", help="Reduce speech recording noise using native spectral gating.",
+    )
+    p_enhance.add_argument("input", type=Path, help="Input audio file")
+    p_enhance.add_argument("-o", "--output", type=Path, required=True, help="New WAV or FLAC file")
+    p_enhance.add_argument("--strength", type=float, default=0.6, help="Suppression strength from 0 to 1")
+    p_enhance.add_argument("--stationary", action="store_true", help="Use a steady noise estimate")
+    p_enhance.add_argument("--noise-profile", type=Path, default=None, help="Noise-only audio; enables stationary processing")
 
     # ---------------------------------------------------------------- Name_UUID
     p_uuid = subparsers.add_parser(
@@ -297,12 +324,24 @@ def build_parser() -> argparse.ArgumentParser:
     p_stats.add_argument("--window-stride", type=int, default=2, help="STS context window stride in turns (default: 2)")
     p_stats.add_argument("--json", dest="as_json", action="store_true", help="Print full DataStats report as JSON")
 
+    add_dataset_commands(subparsers)
+    add_batch_commands(subparsers)
+    add_audio_feature_commands(subparsers)
     return parser
 
 
 def main(argv: Sequence[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
+    feature_status = run_audio_feature_command(args)
+    if feature_status is not None:
+        return feature_status
+    batch_status = run_batch_command(args)
+    if batch_status is not None:
+        return batch_status
+    dataset_status = run_dataset_command(args)
+    if dataset_status is not None:
+        return dataset_status
 
     if args.command == "chunker":
         if args.timestamps and args.timestamps_file:
@@ -331,9 +370,13 @@ def main(argv: Sequence[str] | None = None) -> int:
                 silence_db=args.silence_db,
                 min_silence=args.min_silence,
                 frame_ms=args.frame_ms,
+                enhance=args.enhance,
+                enhance_strength=args.enhance_strength,
+                enhance_output=args.enhance_output,
                 drop_short=args.drop_short,
                 output_format=args.output_format,
                 prefix=args.prefix,
+                source_id=args.source_id,
                 manifest=not args.no_manifest,
                 dry_run=args.dry_run,
             )
@@ -345,6 +388,21 @@ def main(argv: Sequence[str] | None = None) -> int:
             print(json.dumps([r.to_dict() for r in results], indent=2))
         else:
             _print_chunk_summary(results, dry_run=args.dry_run)
+        return 0
+
+    if args.command == "enhance-speech":
+        try:
+            result = enhance_speech(
+                args.input,
+                output_path=args.output,
+                strength=args.strength,
+                stationary=args.stationary,
+                noise_profile=args.noise_profile,
+            )
+        except Exception as exc:
+            print(f"Error: {exc}", file=sys.stderr)
+            return 1
+        print(f"Enhanced {result.duration:.3f}s ({result.sample_rate} Hz, {result.channels} channel(s)) -> {args.output}")
         return 0
 
     if args.command in ("Name_UUID", "name-uuid"):
