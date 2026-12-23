@@ -15,9 +15,12 @@ from nakhashi.batch_cli import add_batch_commands, run_batch_command
 from nakhashi.chunker import ChunkResult, chunker
 from nakhashi.dataset_cli import add_dataset_commands, run_dataset_command
 from nakhashi.enhance import enhance_speech
+from nakhashi.matcher import matcher
+from nakhashi.merger import merger
 from nakhashi.music import MusicDetectionResult, musicdetector
 from nakhashi.naming import Name_UUID, RenameResult
 from nakhashi.stats import DataStats
+from nakhashi.tags import DataTags
 from nakhashi.vad import VADResult, manmay
 
 
@@ -324,6 +327,83 @@ def build_parser() -> argparse.ArgumentParser:
     p_stats.add_argument("--window-stride", type=int, default=2, help="STS context window stride in turns (default: 2)")
     p_stats.add_argument("--json", dest="as_json", action="store_true", help="Print full DataStats report as JSON")
 
+    # ------------------------------------------------------------------ matcher
+    p_match = subparsers.add_parser(
+        "matcher",
+        help="Match lossless audio files (.wav/.flac) against transcripts (.txt/.json/.csv/.jsonl).",
+    )
+    p_match.add_argument("audio_path", type=Path, help="Audio directory or file (.wav/.flac only by default)")
+    p_match.add_argument(
+        "transcript_path",
+        type=Path,
+        help="Transcript directory (.txt/.json/.csv) or manifest file (.csv/.json/.jsonl)",
+    )
+    p_match.add_argument(
+        "--no-recursive",
+        action="store_true",
+        help="Scan only the top-level directory instead of recursing into subfolders",
+    )
+    p_match.add_argument(
+        "--allow-formats",
+        nargs="+",
+        default=None,
+        help="Override allowed audio extensions (default: .wav .flac)",
+    )
+    p_match.add_argument(
+        "--no-strict-formats",
+        action="store_true",
+        help="Warn about non-lossless files instead of failing with 'formats not useful'",
+    )
+    p_match.add_argument(
+        "--by-relative-path",
+        action="store_true",
+        help="Match by relative path without extension (e.g. speaker1/clip_001) to resolve duplicate stems",
+    )
+    p_match.add_argument(
+        "--ignore-case",
+        action="store_true",
+        help="Perform case-insensitive stem matching",
+    )
+    p_match.add_argument("--json", dest="as_json", action="store_true", help="Print match report as JSON")
+
+    # ------------------------------------------------------------------- merger
+    p_merge = subparsers.add_parser(
+        "merger",
+        help="Merge (mix) two audio tracks with independent dB/volume controls.",
+    )
+    p_merge.add_argument("track_a", type=Path, help="Path to first audio track")
+    p_merge.add_argument("track_b", type=Path, help="Path to second audio track")
+    p_merge.add_argument("-o", "--output", type=Path, required=True, help="Output path for mixed audio")
+    p_merge.add_argument("--gain-a-db", type=float, default=0.0, help="Gain adjustment for track A in dB (default: 0.0)")
+    p_merge.add_argument("--gain-b-db", type=float, default=0.0, help="Gain adjustment for track B in dB (default: 0.0)")
+    p_merge.add_argument("--volume-a", type=float, default=None, help="Linear volume multiplier for track A (>= 0.0)")
+    p_merge.add_argument("--volume-b", type=float, default=None, help="Linear volume multiplier for track B (>= 0.0)")
+    p_merge.add_argument(
+        "--length-mode",
+        choices=["longest", "shortest", "first", "second"],
+        default="longest",
+        help="Output length alignment mode (default: longest)",
+    )
+    p_merge.add_argument("--offset-b", type=float, default=0.0, help="Delay in seconds before track B starts (default: 0.0)")
+    p_merge.add_argument("--no-resample", action="store_true", help="Fail instead of resampling track B on sample-rate mismatch")
+    p_merge.add_argument("--no-clip-guard", action="store_true", help="Disable automatic peak attenuation above peak-limit-db")
+    p_merge.add_argument("--peak-limit-db", type=float, default=-0.1, help="Peak limit in dBFS when clip guard is enabled (default: -0.1)")
+    p_merge.add_argument("-f", "--format", dest="output_format", default=None, help="Output format override (wav, flac, ogg, mp3)")
+    p_merge.add_argument("--subtype", default=None, help="Optional libsndfile subtype (e.g. PCM_16, PCM_24)")
+    p_merge.add_argument("--overwrite", action="store_true", help="Overwrite output file if it already exists")
+    p_merge.add_argument("--json", dest="as_json", action="store_true", help="Print merge summary as JSON")
+
+    # ----------------------------------------------------------------- DataTags
+    p_tags = subparsers.add_parser(
+        "DataTags",
+        aliases=["data-tags", "tags"],
+        help="Count bracketed tags ([laugh], [clear-throat], [yawn], etc.) and SSML tags across transcripts.",
+    )
+    p_tags.add_argument("path", type=Path, help="Transcript file (.txt/.csv/.json/.jsonl/.xml/.ssml) or directory")
+    p_tags.add_argument("--no-recursive", action="store_true", help="Scan only the top-level directory")
+    p_tags.add_argument("--case-sensitive", action="store_true", help="Treat [Laugh] and [laugh] as separate tag types")
+    p_tags.add_argument("--json", dest="as_json", action="store_true", help="Print tag counts as JSON")
+
     add_dataset_commands(subparsers)
     add_batch_commands(subparsers)
     add_audio_feature_commands(subparsers)
@@ -545,6 +625,81 @@ def main(argv: Sequence[str] | None = None) -> int:
 
         if args.as_json:
             print(json.dumps(stats_res.to_dict(), indent=2))
+        return 0
+
+    if args.command == "matcher":
+        try:
+            match_res = matcher(
+                args.audio_path,
+                args.transcript_path,
+                recursive=not args.no_recursive,
+                allowed_formats=tuple(args.allow_formats) if args.allow_formats else (".wav", ".flac"),
+                strict_formats=not args.no_strict_formats,
+                match_by_relative_path=args.by_relative_path,
+                ignore_case=args.ignore_case,
+                show=not args.as_json,
+            )
+        except Exception as exc:
+            print(f"Error: {exc}", file=sys.stderr)
+            return 1
+
+        if args.as_json:
+            print(json.dumps(match_res.to_dict(), indent=2))
+        return 0
+
+    if args.command == "merger":
+        try:
+            merge_res = merger(
+                args.track_a,
+                args.track_b,
+                args.output,
+                gain_a_db=args.gain_a_db,
+                gain_b_db=args.gain_b_db,
+                volume_a=args.volume_a,
+                volume_b=args.volume_b,
+                length_mode=args.length_mode,
+                offset_b_sec=args.offset_b,
+                allow_resample=not args.no_resample,
+                prevent_clipping=not args.no_clip_guard,
+                peak_limit_db=args.peak_limit_db,
+                output_format=args.output_format,
+                subtype=args.subtype,
+                overwrite=args.overwrite,
+            )
+        except Exception as exc:
+            print(f"Error: {exc}", file=sys.stderr)
+            return 1
+
+        if args.as_json:
+            print(json.dumps(merge_res.to_dict(), indent=2))
+        else:
+            clip_note = (
+                f" | clip_guard={merge_res.auto_attenuation_db:.2f}dB"
+                if merge_res.clipping_prevented
+                else ""
+            )
+            print(
+                f"Merged {merge_res.duration_sec:.3f}s ({merge_res.sample_rate} Hz, "
+                f"{merge_res.channels}ch, peak={merge_res.peak_after_limit:.3f}{clip_note}) -> {args.output}"
+            )
+            for w in merge_res.warnings:
+                print(f"  Warning: {w}", file=sys.stderr)
+        return 0
+
+    if args.command in ("DataTags", "data-tags", "tags"):
+        try:
+            tags_res = DataTags(
+                args.path,
+                recursive=not args.no_recursive,
+                case_sensitive=args.case_sensitive,
+                show=not args.as_json,
+            )
+        except Exception as exc:
+            print(f"Error: {exc}", file=sys.stderr)
+            return 1
+
+        if args.as_json:
+            print(json.dumps(tags_res.to_dict(), indent=2))
         return 0
 
     return 0

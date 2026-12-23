@@ -743,3 +743,88 @@ Readable console output reports labels and paths. Encoding warnings and errors g
 to stderr; structured JSON is stdout-only. Channel splitting uses the base
 NumPy/SoundFile dependencies and works without the pitch extra. It separates
 **recorded channels**, not speakers or instruments already mixed within a channel.
+
+---
+
+### `matcher` (Lossless Audio ↔ Transcript Pairing)
+
+Verify 1-to-1 pairing between lossless training audio (`.wav`, `.flac`) and
+transcripts (`.txt`, `.json`, `.csv`, `.jsonl`) before training. Scans
+recursively by default, works with relative or absolute paths, ignores file
+extensions when matching stems, rejects non-lossless audio formats
+(`formats not useful`), flags 0-byte or whitespace-only transcripts, and detects
+duplicate filename stems across subfolders.
+
+```python
+from nakhashi import matcher
+
+res = matcher("audio/", "transcript/")
+# Or against a manifest CSV/JSON/JSONL file:
+res = matcher("audio/", "transcript/selected_samples.csv")
+
+# Access unpaired items or empty transcripts directly in Python to save however you want:
+print(res.total_audio, res.total_transcripts, res.matched_count)
+print(res.unpaired_audio, res.unpaired_transcripts, res.empty_transcripts)
+```
+
+```bash
+nakhashi matcher audio/ transcript/
+nakhashi matcher audio/ transcript/selected_samples.csv --json
+nakhashi matcher audio/ transcript/ --by-relative-path
+nakhashi matcher audio/ transcript/ --no-recursive --no-strict-formats
+```
+
+When duplicate filename stems collide across subdirectories, `matcher` warns and
+suggests either `--by-relative-path` (if audio/transcript folders mirror each
+other) or assigning a **shared unique UUID** to each paired audio + transcript
+together (avoiding independent `Name_UUID` runs that would assign different
+random UUIDs and break pairings).
+
+---
+
+### `merger` (Two-Track Audio Mixer)
+
+Merge (mix) two audio tracks together — the inverse of stem separation — with
+independent per-track decibel (`gain_a_db`, `gain_b_db`) or linear volume
+(`volume_a`, `volume_b`) controls, length alignment (`longest`, `shortest`,
+`first`, `second`), optional track-B start offset, automatic mono→stereo upmix
+and sample-rate matching, and optional peak clipping protection.
+
+```python
+from nakhashi import merger
+
+# Mix vocals at 0 dB with instrumental bed at -6 dB
+res = merger("vocals.wav", "instrumental.wav", "mixed.wav", gain_a_db=0.0, gain_b_db=-6.0)
+
+# Or use linear volume multipliers (0.0 = mute, 0.5 = 50%, 1.0 = 100%)
+res = merger("speech.wav", "music.flac", "out.flac", volume_a=1.0, volume_b=0.25, length_mode="first")
+```
+
+```bash
+nakhashi merger vocals.wav instrumental.wav -o mixed.wav --gain-a-db 0 --gain-b-db -6
+nakhashi merger speech.wav bg.wav -o out.wav --volume-a 1.0 --volume-b 0.3 --length-mode first --json
+```
+
+---
+
+### `DataTags` (Paralinguistic & SSML Tag Counter)
+
+Scan transcripts (`.txt`, `.csv`, `.json`, `.jsonl`, `.xml`, `.ssml` — single
+file or directory recursively) to count bracketed paralinguistic/event tags
+such as `[laugh]`, `[clear-throat]`, `[yawn]`, `[sigh]`, plus W3C/TTS **SSML
+tags** (`<break>`, `<prosody>`, `<emphasis>`, `<say-as>`, `<phoneme>`,
+`<mstts:express-as>`, etc.). Prints total tags, total unique tag types, and
+per-tag instance counts directly to the terminal.
+
+```python
+from nakhashi import DataTags
+
+report = DataTags("transcripts/")
+print(report.total_tags, report.total_tag_types, report.tag_counts)
+print(report.bracket_tag_counts, report.ssml_tag_counts)
+```
+
+```bash
+nakhashi DataTags transcripts/
+nakhashi tags metadata.csv --json
+```

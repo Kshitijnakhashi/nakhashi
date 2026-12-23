@@ -8,6 +8,15 @@ from nakhashi.channels import ChannelSplitResult, split_channels
 from nakhashi.chunker import ChunkResult, chunker
 from nakhashi.enhance import enhance_speech
 from nakhashi.io import AudioData, AudioInfo, load_audio, probe_audio, save_audio
+from nakhashi.matcher import (
+    DuplicateStem,
+    EmptyTranscript,
+    MatchedPair,
+    MatchResult,
+    UnpairedTranscript,
+    matcher,
+)
+from nakhashi.merger import MergeResult, merger
 from nakhashi.music import BPMResult, MusicDetectionResult, detect_bpm, musicdetector
 from nakhashi.naming import Name_UUID, RenameResult, generate_uuid22
 from nakhashi.pitch import MusicalNote, PitchChannelResult, PitchFrame, PitchSummary, SpeechPitchResult, frequency_to_note, speech_pitch
@@ -22,10 +31,11 @@ from nakhashi.stats import (
     OverlapEvent,
     TurnAnalysisResult,
 )
+from nakhashi.tags import DataTags, DataTagsResult
 from nakhashi.timeparse import TimeRange, parse_duration, parse_timestamp, parse_timestamps
 from nakhashi.vad import VADResult, VoiceSegment, manmay
 
-__version__ = "0.2.0"
+__version__ = "0.2.1"
 
 __all__ = [
     "__version__",
@@ -49,8 +59,15 @@ __all__ = [
     "ContextWindow",
     "DataStats",
     "DataStatsResult",
+    "DataTags",
+    "DataTagsResult",
     "DatasetSplitResult",
+    "DuplicateStem",
+    "EmptyTranscript",
     "HallucinationFlag",
+    "MatchResult",
+    "MatchedPair",
+    "MergeResult",
     "MusicDetectionResult",
     "Name_UUID",
     "NearDuplicatePair",
@@ -60,6 +77,7 @@ __all__ = [
     "ReviewThresholds",
     "TimeRange",
     "TurnAnalysisResult",
+    "UnpairedTranscript",
     "VADResult",
     "VoiceSegment",
     "chunker",
@@ -77,6 +95,8 @@ __all__ = [
     "generate_uuid22",
     "load_audio",
     "manmay",
+    "matcher",
+    "merger",
     "musicdetector",
     "probe_audio",
     "save_audio",

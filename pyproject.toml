@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "nakhashi"
-version = "0.2.0"
+version = "0.2.1"
 description = "Prepare speech and music datasets with audio chunking, quality checks, duplicate detection, and review reports."
 readme = "README.md"
 license = "MIT"
