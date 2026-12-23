@@ -1,38 +1,21 @@
 # nakhashi
 
-**Prepare, inspect, and organize audio datasets for speech and music projects.**
+[![PyPI version](https://img.shields.io/pypi/v/nakhashi.svg)](https://pypi.org/project/nakhashi/)
+[![Python versions](https://img.shields.io/pypi/pyversions/nakhashi.svg)](https://pypi.org/project/nakhashi/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](https://github.com/Kshitijnakhashi/nakhashi/blob/main/LICENSE)
 
-Nakhashi is a Python library and command-line toolkit for turning recordings into
-clips you can inspect and organize into datasets. Split audio at pauses or chosen
-timestamps, check recording quality, reduce background noise in speech, and find
-duplicate clips before building your training and evaluation sets.
+**Zero-FFmpeg Python library & CLI for preparing, auditing, matching, mixing, and splitting speech and music datasets.**
 
-Use it to prepare data for text-to-speech (TTS), speech-to-text (STT),
-speech-to-speech (STS), and text-to-music workflows. It works with your recordings
-and metadata; model training happens in your own pipeline.
+Nakhashi turns raw recordings into clean, training-ready datasets for **text-to-speech (TTS)**, **speech-to-text (STT)**, **speech-to-speech (STS)**, and **text-to-music** pipelines. Everything runs in-process on **NumPy + SoundFile** with no FFmpeg CLI wrapper and no mandatory pretrained model downloads.
 
-## What you can do
+## Why nakhashi?
 
-- **Create clips with control over the boundaries.** Split by duration, silence,
-  timestamps, or detected beats, with padding and fades where needed.
-- **Find recordings that need attention.** Inspect formats, channels, clipping,
-  silence, and estimated signal-to-noise ratio before selecting your data.
-- **Prepare speech recordings.** Detect likely speech regions and apply optional
-  background-noise reduction using algorithms implemented in this project.
-- **Understand and organize a dataset.** Summarize audio hours and formats, find
-  exact and possible near-duplicates, and flag unusual transcript patterns for review.
-- **Keep related clips together.** Create train, validation, and test manifests
-  that group known source relationships and detected duplicates.
-- **Process folders and review the results.** Resume interrupted batch jobs and
-  generate searchable HTML reports with saved metrics, captions, and audio links.
+- **In-process, zero FFmpeg CLI overhead:** Direct PCM I/O via `libsndfile` (WAV, FLAC, MP3, OGG/Opus, AIFF, CAF, W64) plus optional PyAV for `.m4a`/`.aac`/`.mp4`/`.webm`.
+- **Built for real dataset pain points:** Lossless audio↔transcript pairing (`matcher`), paralinguistic `[laugh]` & SSML tag counting (`DataTags`), leakage-free train/val/test splitting (`dataset_split`), and resumable checkpointed batch runs (`batch_process`).
+- **Transparent, local algorithms:** Feature logic is implemented natively in Python/NumPy without hidden cloud calls or forced model downloads (`speech_pitch` optionally uses local `librosa.pyin` via `nakhashi[pitch]`).
+- **Python API + CLI for every tool:** Every function works both in Python scripts (returning structured dataclasses with `.to_dict()`) and from the terminal with `--json` output.
 
-Feature algorithms run locally without pretrained model downloads. NumPy supplies
-the numerical foundation, and SoundFile handles audio I/O through libsndfile.
-The optional PyAV decoder adds support for more containers. Audio processing runs
-inside Python without invoking the FFmpeg command-line program.
-
-Detection and quality checks use signal-based heuristics. Their scores and flags
-help you choose what to review; evaluate the settings on representative recordings.
+> Detection and quality checks use signal-based heuristics. Their scores and flags help you choose what to review; evaluate settings on representative recordings.
 
 ## Installation
 
@@ -40,21 +23,56 @@ help you choose what to review; evaluate the settings on representative recordin
 pip install nakhashi
 ```
 
-Native formats supported out of the box via `libsndfile`: **WAV, FLAC, MP3, OGG (Vorbis/Opus), AIFF, CAF, W64**.
-
-For additional container formats (`.m4a`, `.aac`, `.mp4`, `.webm`), install the optional in-process decoder extra:
+Optional extras:
 
 ```bash
-pip install "nakhashi[all-formats]"
+pip install "nakhashi[all-formats]"  # adds PyAV for .m4a, .aac, .mp4, .webm
+pip install "nakhashi[pitch]"        # adds librosa 0.11.x for speech_pitch (pYIN F0)
+pip install -e ".[dev]"              # local checkout + pytest
 ```
 
-To install directly from GitHub or for local development:
+> **Ubuntu 24.04+ / Debian 12+ / WSL note:** If `pip` reports `externally-managed-environment` (PEP 668), install inside a virtual environment (`python3 -m venv .venv && source .venv/bin/activate && pip install nakhashi`) or as a standalone CLI with `pipx install nakhashi`.
+
+## 30-Second Quickstart
 
 ```bash
-pip install git+https://github.com/Kshitijnakhashi/nakhashi.git
-# or locally:
-pip install -e ".[dev]"
+# 1. Verify lossless audio (.wav/.flac) matches transcripts (.txt/.csv/.json)
+nakhashi matcher audio/ transcripts/
+
+# 2. Count [laugh], [clear-throat], [yawn] & SSML <break>/<prosody> tags
+nakhashi DataTags transcripts/
+
+# 3. Audit clipping, silence, SNR, and effective sample rate across a folder
+nakhashi AudioAudit audio/ --recursive
+
+# 4. Split long audio on silence pauses with microsecond padding & anti-click fades
+nakhashi chunker podcast.wav --min 2s --max 15s --pad-before-us 500 --fade-us 2000 -o chunks/
+
+# 5. Create leakage-free train / validation / test manifests
+nakhashi dataset-split chunks/ -o splits/ --train 0.8 --validation 0.1 --test 0.1
 ```
+
+## Quick Reference (All Functions)
+
+| Function | CLI Command | What it solves |
+|---|---|---|
+| [`chunker`](#1-chunker) | `nakhashi chunker` | Split audio by silence pauses, fixed windows, or timestamps (with µs padding & fades) |
+| [`enhance_speech`](#speech-enhancement-before-chunking-optional) | `nakhashi enhance-speech` | Native NumPy spectral-gating noise reduction without resampling or trimming |
+| [`Name_UUID`](#2-name_uuid) | `nakhashi Name_UUID` | Rename files to unique 22-char Base62 UUIDs with `uuid_mapping.json` |
+| [`AudioAudit`](#3-audioaudit-recording-quality-at-a-glance) | `nakhashi AudioAudit` | One-line channel, sample rate, bit depth, clipping, silence, SNR & upsample audit |
+| [`musicdetector`](#4-musicdetector-music-and-tempo-estimates) | `nakhashi musicdetector` | Detect music & estimate BPM using FFT spectral centroid, ZCR & onset rhythm |
+| [`manmay`](#5-manmay-speech-activity-detection) | `nakhashi manmay` | Adaptive silence-sense Voice Activity Detection (STE + ZCR), composable with `chunker` |
+| [`DataStats`](#6-datastats-dataset-statistics-and-review-flags) | `nakhashi DataStats` | Dataset hours, spec mismatches, exact/near dedup, hallucination guard & STS turn analysis |
+| [`dataset_split`](#7-dataset_split-group-aware-dataset-partitions) | `nakhashi dataset-split` | Reproducible train/val/test splits keeping source tracks & duplicates together |
+| [`beat_chunker`](#8-beat_chunker-music-boundaries-with-explicit-fallback) | `nakhashi beat-chunker` | Duration-bounded music clips aligned to detected beats or supplied downbeats |
+| [`caption_audit`](#9-caption_audit-evidence-for-human-review) | `nakhashi caption-audit` | Windowed audio–caption consistency and vocal/instrumental claim checks |
+| [`batch_process`](#10-batch_process-resumable-independent-file-processing) | `nakhashi batch` | Resumable audit → enhance → chunk batch runner with durable checkpoints & locks |
+| [`review_report`](#11-review_report-offline-searchable-html) | `nakhashi review-report` | Searchable, offline static HTML review report from saved checkpoints/manifests |
+| [`speech_pitch`](#12-speech_pitch-per-channel-f0-musical-note-and-octave) | `nakhashi speech-pitch` | Per-channel F0 contour, musical note & octave via optional `librosa.pyin` (`nakhashi[pitch]`) |
+| [`split_channels`](#13-split_channels-recorded-channels-to-mono-files) | `nakhashi split-channels` | Export each recorded channel to lossless mono without mixing or processing |
+| [`matcher`](#14-matcher-lossless-audio--transcript-pairing) | `nakhashi matcher` | Verify lossless `.wav`/`.flac` ↔ `.txt`/`.json`/`.csv` pairing, empty transcripts & duplicate stems |
+| [`merger`](#15-merger-two-track-audio-mixer) | `nakhashi merger` | Mix two audio tracks (inverse of stem separation) with per-track dB/volume & clip guard |
+| [`DataTags`](#16-datatags-paralinguistic--ssml-tag-counter) | `nakhashi DataTags` | Count `[laugh]`, `[clear-throat]`, `[yawn]` & SSML tags (totals, types & per-tag counts) |
 
 ## Functions
 
@@ -746,7 +764,7 @@ NumPy/SoundFile dependencies and works without the pitch extra. It separates
 
 ---
 
-### `matcher` (Lossless Audio ↔ Transcript Pairing)
+### 14. `matcher` (Lossless Audio ↔ Transcript Pairing)
 
 Verify 1-to-1 pairing between lossless training audio (`.wav`, `.flac`) and
 transcripts (`.txt`, `.json`, `.csv`, `.jsonl`) before training. Scans
@@ -774,6 +792,17 @@ nakhashi matcher audio/ transcript/ --by-relative-path
 nakhashi matcher audio/ transcript/ --no-recursive --no-strict-formats
 ```
 
+Example output:
+
+```text
+=== nakhashi matcher ===
+Audio:       audio
+Transcripts: transcript/selected_samples.csv
+Mode:        filename stem | recursive=True | allowed_formats=.wav, .flac
+Totals:      audio=299 | transcripts=238 | matched=203
+Unpaired:    audio=96 | transcripts=35 | empty_transcripts=0
+```
+
 When duplicate filename stems collide across subdirectories, `matcher` warns and
 suggests either `--by-relative-path` (if audio/transcript folders mirror each
 other) or assigning a **shared unique UUID** to each paired audio + transcript
@@ -782,7 +811,7 @@ random UUIDs and break pairings).
 
 ---
 
-### `merger` (Two-Track Audio Mixer)
+### 15. `merger` (Two-Track Audio Mixer)
 
 Merge (mix) two audio tracks together — the inverse of stem separation — with
 independent per-track decibel (`gain_a_db`, `gain_b_db`) or linear volume
@@ -807,7 +836,7 @@ nakhashi merger speech.wav bg.wav -o out.wav --volume-a 1.0 --volume-b 0.3 --len
 
 ---
 
-### `DataTags` (Paralinguistic & SSML Tag Counter)
+### 16. `DataTags` (Paralinguistic & SSML Tag Counter)
 
 Scan transcripts (`.txt`, `.csv`, `.json`, `.jsonl`, `.xml`, `.ssml` — single
 file or directory recursively) to count bracketed paralinguistic/event tags
@@ -828,3 +857,29 @@ print(report.bracket_tag_counts, report.ssml_tag_counts)
 nakhashi DataTags transcripts/
 nakhashi tags metadata.csv --json
 ```
+
+Example output:
+
+```text
+=== nakhashi DataTags: transcripts ===
+Scanned:     4 file(s) (4 with tags) | 6 transcript(s) (5 with tags)
+Total Tags:  16 (Bracketed: 8 | SSML: 8)
+Tag Types:   10 (Bracketed: 4 | SSML: 6)
+
+Bracketed Tags (4 types, 8 instances):
+  [laugh]              3  ( 18.8%)
+  [clear-throat]       2  ( 12.5%)
+  [yawn]               2  ( 12.5%)
+  [sigh]               1  (  6.2%)
+
+SSML Tags (6 types, 8 instances):
+  <break>              3  ( 18.8%)  e.g. <break time="500ms"/>
+  <emphasis>           1  (  6.2%)  e.g. <emphasis level="strong">
+  <prosody>            1  (  6.2%)  e.g. <prosody rate="slow">
+```
+
+---
+
+## Authors & License
+
+Created by **Kshitij Nakhashi** and **Manmay Nakhashi**. Released under the [MIT License](LICENSE). See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for notices covering the optional `pitch` extra (`librosa`).

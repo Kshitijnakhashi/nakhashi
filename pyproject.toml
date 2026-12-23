@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "nakhashi"
 version = "0.2.1"
-description = "Prepare speech and music datasets with audio chunking, quality checks, duplicate detection, and review reports."
+description = "Zero-FFmpeg Python toolkit for TTS, STT, STS, and music datasets: audio chunking, VAD, QA auditing, audio-transcript matching, SSML tag stats, track mixing, and review reports."
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE", "THIRD_PARTY_NOTICES.md"]
@@ -16,13 +16,24 @@ authors = [
 ]
 keywords = [
     "audio",
+    "audio-processing",
+    "audio-dataset",
+    "speech-dataset",
     "tts",
     "stt",
     "sts",
     "text-to-music",
     "vad",
+    "voice-activity-detection",
+    "audio-chunking",
     "chunking",
-    "audio-processing",
+    "audio-mixer",
+    "ssml",
+    "audio-qa",
+    "dataset-validation",
+    "deduplication",
+    "pitch-detection",
+    "no-ffmpeg",
     "dataset",
 ]
 classifiers = [
@@ -37,7 +48,10 @@ classifiers = [
     "Programming Language :: Python :: 3.13",
     "Topic :: Multimedia :: Sound/Audio",
     "Topic :: Multimedia :: Sound/Audio :: Analysis",
+    "Topic :: Multimedia :: Sound/Audio :: Mixers",
+    "Topic :: Multimedia :: Sound/Audio :: Speech",
     "Topic :: Scientific/Engineering :: Artificial Intelligence",
+    "Topic :: Utilities",
 ]
 dependencies = [
     "numpy>=1.24",
