@@ -106,6 +106,18 @@ nakhashi chunker session.wav -t "0:00-0:15|intro, 0:20-1:05|main" --pad-before-u
 nakhashi chunker session.wav --timestamps-file cuts.csv -o clips/
 ```
 
+Example terminal output:
+
+```text
+Created 3 chunk(s) (total 35.600s, 48000 Hz):
+
+   #       Start         End   Duration    Samples  Output / Label
+------------------------------------------------------------------
+   1   00:00.000   00:13.650    13.650s     655200  chunks/podcast_001.wav
+   2   00:13.650   00:23.490     9.840s     472320  chunks/podcast_002.wav
+   3   00:23.490   00:35.600    12.110s     581280  chunks/podcast_003.wav
+```
+
 ---
 
 ### Speech enhancement before chunking (optional)
@@ -146,6 +158,12 @@ nakhashi enhance-speech recording.wav -o cleaned.flac --noise-profile room_noise
 nakhashi chunker recording.wav --enhance --enhance-output --max 30s -o clean_chunks/
 ```
 
+Example terminal output:
+
+```text
+Enhanced 5.170s (48000 Hz, 1 channel(s)) -> cleaned.wav
+```
+
 ---
 
 ### 2. `Name_UUID`
@@ -167,6 +185,16 @@ nakhashi Name_UUID chunks/
 nakhashi Name_UUID chunks/ --audio-only --recursive --dry-run
 ```
 
+Example terminal output:
+
+```text
+Renamed 3 file(s):
+
+  podcast_001.wav  ->  4kP9xM2qR7vN0wL8sT3bHj.wav
+  podcast_002.wav  ->  1j7RO9JtmIpWfVu1M8ERGA.wav
+  podcast_003.wav  ->  7aEerZraAYmodQkE9Ngzz8.wav
+```
+
 ---
 
 ### 3. `AudioAudit` (Recording quality at a glance)
@@ -186,10 +214,16 @@ info = AudioAudit("path/audio.wav")
 
 ```bash
 nakhashi AudioAudit path/audio.wav
-# Output: Mono_channel-24khz-24bit | clip=0.00% | silence=12.4% | snr=28.5dB | eff_sr=24khz | status=OK
-
 nakhashi AudioAudit chunks/ --recursive
 nakhashi AudioAudit path/audio.wav --fast   # header-only: Mono_channel-24khz-24bit
+```
+
+Example terminal output:
+
+```text
+speech_001.wav: Mono_channel-24khz-24bit | clip=0.00% | silence=12.4% | snr=28.5dB | eff_sr=24khz | status=OK
+clipped_002.mp3: Mono_channel-44.1khz-lossy | clip=11.94%(hard) | silence=0.0% | snr=26.2dB | eff_sr=31.95khz(upsampled) | status=WARN(clipping,upsampled)
+silent_003.wav: Mono_channel-24khz-16bit | clip=0.00% | silence=100.0% | snr=0.0dB | eff_sr=N/A | status=WARN(silent)
 ```
 
 ---
@@ -219,6 +253,13 @@ nakhashi musicdetector clip.wav --centroid-threshold 1500 --zcr-threshold 0.08 -
 nakhashi musicdetector folder/ --recursive --json
 ```
 
+Example terminal output (`--details`):
+
+```text
+music detected (120.0 BPM)
+  [track_120bpm.flac] reason=spectral_zcr+rhythm_bpm | bpm=120.0 BPM (conf=1.00, beats=19) | centroid(mean=1934.3Hz, max=4210.5Hz) | zcr(mean=0.0557, max=0.1420) | music_frames=312/498 (62.7%)
+```
+
 ---
 
 ### 5. `manmay` (Speech activity detection)
@@ -244,6 +285,14 @@ nakhashi manmay podcast.wav
 nakhashi manmay podcast.wav --min-speech-ms 200 --min-silence-ms 300 --json
 ```
 
+Example terminal output:
+
+```text
+[podcast.wav] 2 active voice segment(s) | speech=6.27s (78.4%) | silence=1.73s (21.6%) | energy_thresh=-45.0dB
+  #01     0.280s ->    3.315s ( 3.035s)  STE= -20.1dB  ZCR=0.0162
+  #02     4.480s ->    7.715s ( 3.235s)  STE= -20.2dB  ZCR=0.0162
+```
+
 ---
 
 ### 6. `DataStats` (Dataset statistics and review flags)
@@ -267,6 +316,23 @@ print(report.total_hours, report.mismatches, report.exact_duplicates, report.hal
 nakhashi DataStats dataset_dir/
 nakhashi DataStats dataset_dir/ --manifest metadata.csv --turns diarization.json
 nakhashi DataStats metadata.csv --audio-dir audio/ --json
+```
+
+Example terminal output:
+
+```text
+=== nakhashi DataStats: dataset_dir ===
+Files: 299/299 valid | Total: 0.663 hrs (2386.9s)
+Duration: min=0.73s | mean=7.98s | median=6.35s | p95=20.69s | max=50.48s
+Buckets: <2s=32, 2-10s=189, 10-30s=74, 30s-6m=4, >6m=0
+Specs: SR=[44100Hz:119, 48000Hz:180] | CH=[1ch:299] | FMT=[WAV:299]
+Mismatches: mixed_sample_rates([44100, 48000])
+Manifest (metadata.csv): 299 rows | missing_audio=0 | orphan_audio=0 | empty_transcripts=0
+Dedup: exact_groups=1 | near_duplicate_pairs=0
+Hallucination Guard: 2 suspect pair(s)
+  - clip_042.wav (4.00s, 10.5 cps): repetition_loop
+  - clip_099.wav (3.00s, 17.7 cps): silence_heavy(100.0%)
+STS Turns: 4 turns (2 speakers) | gap(mean=-400ms, med=-400ms) | overlaps=2 (backchannels=0, interruptions=2, 9.4% time) | context_windows=1
 ```
 
 ---
@@ -310,6 +376,14 @@ nakhashi dataset-split metadata.csv -o splits/ --seed 42 --json
 nakhashi dataset-split dataset/ --no-near-duplicates --train 0.9 --validation 0.1 --test 0
 ```
 
+Example terminal output:
+
+```text
+Split 21 clips in 20 groups: {'train': 10, 'validation': 5, 'test': 6}
+```
+
+*(Writes `splits/train.json`, `splits/validation.json`, `splits/test.json`, and `splits/split_report.json` with `known_relation_crossings: 0`.)*
+
 ### 8. `beat_chunker` (Music boundaries with explicit fallback)
 
 ```python
@@ -349,6 +423,14 @@ nakhashi beat-chunker song.wav --min 5s --max 15s -o music_clips/ --json
 nakhashi beat-chunker song.wav --alignment bar --downbeats-file downbeats.json --dry-run
 ```
 
+Example terminal output:
+
+```text
+Created 3 music chunks (estimated_beats)
+```
+
+*(If rhythm is unclear: `Created 2 music chunks (fixed_fallback)` + `Fallback: rhythm_unclear`.)*
+
 ### 9. `caption_audit` (Evidence for human review)
 
 This feature uses native signal checks. It checks silence-related descriptions
@@ -382,6 +464,14 @@ Captions are never automatically rewritten or removed.
 ```bash
 nakhashi caption-audit intro.wav "A song with singing vocals" --json
 nakhashi caption-audit metadata.csv -o caption_report.json
+```
+
+Example terminal output:
+
+```text
+intro.wav: uncertain | confidence=0.00 (uncalibrated) | no review flags
+silent_clip.wav: review | confidence=1.00 (uncalibrated) | silent_audio_windows
+speech_clip.wav: review | confidence=1.00 (uncalibrated) | silence_claim_contradicted
 ```
 
 Batch manifests use a `caption`, `description`, or `text` field for every clip.
@@ -502,6 +592,21 @@ For repeatable runs, store settings in JSON and reuse the same file:
 nakhashi batch recordings/ -o batch_job/ --config processing.json --report --json
 ```
 
+Example terminal output (progress on stderr, summary JSON on stdout):
+
+```text
+[completed] recordings/clip_001.wav: new_file
+[skipped] recordings/clip_002.wav: unchanged_valid_outputs
+{
+  "job_id": "9e089205...",
+  "exit_code": 0,
+  "processed": 1,
+  "skipped": 1,
+  "counts": {"completed": 2, "failed": 0, "pending": 0, "running": 0},
+  "report_path": "batch_job/reviews/review-000001.html"
+}
+```
+
 `--captions captions.json` accepts a JSON source-path-to-caption mapping; relative
 keys resolve beside that JSON file. `--no-audit`, `--no-chunk`, `--no-recursive`,
 and `--thresholds review_thresholds.json` are also available. Progress always goes
@@ -538,6 +643,16 @@ review_report(["clips/manifest.json", "metadata.csv"], "dataset_review.html")
 nakhashi review-report batch_job/ -o batch_job/review.html --json
 nakhashi review-report batch_job/ -o batch_job/review.html --replace --json
 nakhashi review-report clips/manifest.json metadata.csv -o dataset_review.html
+```
+
+Example terminal output:
+
+```json
+{
+  "path": "batch_job/review.html",
+  "counts": {"completed": 5, "failed": 0, "sources": 5, "clips": 5, "quality_flags": 2, "missing_media": 0},
+  "warnings": []
+}
 ```
 
 The report shows totals/outcomes, searchable/filterable clips and failed files,
@@ -677,6 +792,15 @@ nakhashi speech_pitch stereo.wav --channel right --fmin 70 --fmax 500
 nakhashi speech-pitch speech.wav --frame-ms 100 --hop-ms 10 --tuning-hz 442 --no-cents
 ```
 
+Example terminal output:
+
+```text
+Speech pitch: 48000 Hz input, A4=440 Hz; channels analyzed independently
+  Mono [index 0]: median 192.00 Hz ~ G3; range P10-P90 162.60-198.30 Hz
+    voiced 376/509; accepted 50/509 analyzed frames
+Voicing probabilities describe voicing, not whether F0 is correct. Musical labels approximate speech frequency.
+```
+
 Missing dependencies produce an installation hint; backend failures identify the
 channel, rate, timing, bounds, and original backend error. CLI errors/diagnostics
 go to stderr, while `--json` stdout stays machine-readable. Exit codes are 0 on a
@@ -757,6 +881,13 @@ nakhashi split-channels recording.wav -o mono/ --json
 nakhashi split_channels recording.wav -o mono_flac/ --format flac --subtype PCM_24
 ```
 
+Example terminal output:
+
+```text
+Mono-left [index 0] -> mono/recording_left.wav | 48000 Hz | 235200 frames | PCM_24
+Mono-right [index 1] -> mono/recording_right.wav | 48000 Hz | 235200 frames | PCM_24
+```
+
 Readable console output reports labels and paths. Encoding warnings and errors go
 to stderr; structured JSON is stdout-only. Channel splitting uses the base
 NumPy/SoundFile dependencies and works without the pitch extra. It separates
@@ -792,7 +923,7 @@ nakhashi matcher audio/ transcript/ --by-relative-path
 nakhashi matcher audio/ transcript/ --no-recursive --no-strict-formats
 ```
 
-Example output:
+Example terminal output:
 
 ```text
 === nakhashi matcher ===
@@ -800,7 +931,23 @@ Audio:       audio
 Transcripts: transcript/selected_samples.csv
 Mode:        filename stem | recursive=True | allowed_formats=.wav, .flac
 Totals:      audio=299 | transcripts=238 | matched=203
-Unpaired:    audio=96 | transcripts=35 | empty_transcripts=0
+Unpaired:    audio=96 | transcripts=35 | empty_transcripts=1
+
+Unpaired audio (96):
+  audio/0KFQ6FTF6Y7oUChY.wav
+  ...
+
+Unpaired transcripts (35):
+  missing_clip_01  (transcript/selected_samples.csv:row 14)
+
+Empty / whitespace-only transcripts (1):
+  clip_042  (transcript/selected_samples.csv:row 43) [whitespace_only]
+```
+
+If a non-lossless file (e.g., `.mp3` or `.ogg`) is present in `audio/`:
+
+```text
+Error: formats not useful: expected lossless .wav, .flac, found .mp3 in 1 file(s): audio/sample.mp3
 ```
 
 When duplicate filename stems collide across subdirectories, `matcher` warns and
@@ -832,6 +979,13 @@ res = merger("speech.wav", "music.flac", "out.flac", volume_a=1.0, volume_b=0.25
 ```bash
 nakhashi merger vocals.wav instrumental.wav -o mixed.wav --gain-a-db 0 --gain-b-db -6
 nakhashi merger speech.wav bg.wav -o out.wav --volume-a 1.0 --volume-b 0.3 --length-mode first --json
+```
+
+Example terminal output:
+
+```text
+Merged 12.450s (48000 Hz, 2ch, peak=0.989 | clip_guard=-1.42dB) -> mixed.wav
+  Warning: Mix peak (1.164) exceeded -0.10 dBFS; attenuated uniformly by -1.42 dB to prevent clipping.
 ```
 
 ---
